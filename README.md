@@ -649,6 +649,9 @@ nova-sql/
 - **依赖真源**：`environment.yml` 是运行依赖唯一真源（pip 依赖全部锁版本）；语言运行时来自平台矩阵（python 3.13 / nodejs 22）。
 - **构建**：`MODULE.bazel` / `BUILD.bazel` / `toolchains/` 由 init 预检生成，`bazel build //:data_agent_py_lib` 校验源码可编译。
 - **模型 API（非平台中间件，需自行提供）**：设置 `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL_NAME` 与 `EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY` / `EMBEDDING_MODEL`，对应 `conf/app_config.yaml` 的 `llm` / `embedding` 段。
+- **模型名在哪改**：local 模式实际生效的是 `.acip/config.yaml` 的 `run.env.LLM_MODEL_NAME`
+  （`scripts/start_local.ps1` 读取后注入进程环境，当前为 `qwen4-max`）；
+  `conf/app_config.yaml` 里的 `qwen-max` 只是环境变量缺失时的兜底默认值。
 - **沙箱网络边界（实测）**：run 沙箱没有公网出口、DNS 不可达，只能访问平台按需注入的中间件地址（ob / redis / es / qdrant）；内网模型网关（如 `https://t.100credit.cn/v1`）在沙箱内不可达，需要平台网关评审/白名单放行后才能调用。
 - **大模型 provider**：`LLM_PROVIDER=mock`（`.acip/config.yaml` 的 `run.env` 已启用）使用 `app/agent/mock_llm.py` 的**离线兜底模型**：不发起任何网络请求，按本项目 prompt 模板返回结构化结果，用于让完整 Text2SQL 链路在沙箱里跑通；网关放行后改成 `LLM_PROVIDER=openai` 并补 `LLM_API_KEY`（key 只经 `sandbox_run` 注入，不落盘、不进 git）。
 - **向量化 provider**：内网模型网关没有 embedding 模型，沙箱内用 `EMBEDDING_PROVIDER=local`（本地确定性哈希向量，无外部依赖，`app/clients/local_embeddings.py`），只保证向量写入/召回机制可用，不保证语义质量；拿到内网向量服务后切回 `openai`，并把 `EMBEDDING_DIMENSIONS` 调成模型维度（平台 qdrant scope 集合维度固定，需与集合一致）。

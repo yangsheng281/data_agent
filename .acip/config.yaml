@@ -70,7 +70,7 @@ run:
     # local 模式有公网出口：走阿里云 MAAS 的 OpenAI 兼容网关（key 由进程环境变量注入，不落盘）
     LLM_PROVIDER: "openai"
     LLM_BASE_URL: "https://ws-tgetvc6gvqx95jm5.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
-    LLM_MODEL_NAME: "deepseek-v4.1-flash-1017"
+    LLM_MODEL_NAME: "qwen4-max"
     # 向量模型：本机 Ollama 的 OpenAI 兼容端点（bge-m3 输出 1024 维）
     EMBEDDING_PROVIDER: "openai"
     EMBEDDING_BASE_URL: "http://127.0.0.1:11434/v1"
