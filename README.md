@@ -387,6 +387,8 @@ llm = ChatTongyi(model="qwen-max", temperature=0)
 - **结果导出**：结果卡片支持「导出 CSV」，服务端先落盘到 `EXPORT_DIR`
   （local 模式默认 `E:\data-agent\exports`，UTF-8 BOM，Excel 直接可读），
   同时以附件返回浏览器下载，界面提示实际保存路径
+- **默认不落盘**：输入框左侧的「写入文件」开关默认关闭（仅展示结果）；只有打开开关填写路径、
+  或在需求里明确写“导出到 E:\xxx”时才会写盘，避免没要求的提数自动生成 CSV
 
 **自动纠错机制：**
 

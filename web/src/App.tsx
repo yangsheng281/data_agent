@@ -316,6 +316,8 @@ function ChatPage() {
   const [exportPath, setExportPath] = useState(
     () => window.localStorage.getItem('novasql_export_path') || '',
   )
+  // 默认不落盘：只有用户显式打开开关时才把结果写文件
+  const [writeToFile, setWriteToFile] = useState(false)
   const [sampleModalOpen, setSampleModalOpen] = useState(false)
   const [sampleUploading, setSampleUploading] = useState(false)
   const [sampleRunning, setSampleRunning] = useState(false)
@@ -422,7 +424,7 @@ function ChatPage() {
     }
     setSending(true)
     setProgressText('开始分析中...')
-    const trimmedExportPath = exportPath.trim()
+    const trimmedExportPath = writeToFile ? exportPath.trim() : ''
     if (trimmedExportPath) {
       window.localStorage.setItem('novasql_export_path', trimmedExportPath)
     } else {
@@ -985,10 +987,17 @@ function ChatPage() {
             </div>
           ) : null}
           <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+            <Switch
+              checked={writeToFile}
+              onChange={setWriteToFile}
+              checkedChildren="写入文件"
+              unCheckedChildren="仅展示"
+            />
             <Input
               allowClear
+              disabled={!writeToFile}
               prefix={<FolderOpenOutlined style={{ color: '#bfbfbf' }} />}
-              placeholder="提数落盘路径（可选）：E:\\提数\\a69明细.csv 或 E:\\提数 目录；不填则只在页面展示"
+              placeholder="打开左侧开关后填写：E:\\提数\\a69明细.csv 或 E:\\提数 目录"
               value={exportPath}
               onChange={(event) => setExportPath(event.target.value)}
               style={{ flex: 1 }}
