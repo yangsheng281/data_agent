@@ -226,10 +226,25 @@ class ConversationSessionService:
             meta_repository = MetaMySQLRepository(session)
             history_repository = ConversationHistoryMySQLRepository(session)
 
+            previous_sql = ""
+            try:
+                turns = await history_repository.list_turns(
+                    identity.user_id, identity.thread_id
+                )
+                for turn in reversed(turns[-3:]):
+                    sql_text = (turn.generated_sql or "").strip()
+                    if sql_text:
+                        previous_sql = sql_text
+                        break
+            except Exception as e:  # noqa: BLE001 - 上一轮 SQL 取不到不影响本轮
+                logger.warning(f"读取上一轮 SQL 失败: {type(e).__name__}: {e}")
+
             async for chunk in self.graph.astream(
                 input={
                     "messages": [HumanMessage(content=user_message)],
                     "max_retries": 5,
+                    # 用户说“上面的结果/在此基础上”时，生成 SQL 可直接复用上一轮 SQL
+                    "previous_sql": previous_sql,
                     # 提数路径输入框的值：有值时 auto_export 直接写到该位置
                     "export_target_hint": export_path or "",
                 },

@@ -42,6 +42,25 @@ JOIN_CLARIFY_QUESTION = (
 )
 
 
+def _shared_columns(usable_tables: list[dict], threshold: int = 2) -> list[str]:
+    """找出在多张被召回的表里同名的字段——这些才是可用的关联键。"""
+    counter: dict[str, int] = {}
+    for table in usable_tables:
+        for column in table.get("columns") or []:
+            name = str(column.get("name") or "").strip()
+            if name:
+                counter[name] = counter.get(name, 0) + 1
+    return sorted(name for name, count in counter.items() if count >= threshold)
+
+
+def _join_key_question(shared: list[str]) -> str:
+    preview = "、".join(shared)
+    return (
+        f"要把这两张表关联起来，可用作关联字段的有：{preview}，但你没说要按哪个关联。\n"
+        "请指定关联字段（可多选，例如“只用 cell”或“cell + user_date”），我再生成 SQL。"
+    )
+
+
 def _missing_named_table(query: str, table_names: list[str]) -> str | None:
     """查询里点名的英文表名不在可查询清单中时返回该名字。"""
     known = {name.lower() for name in table_names}
@@ -89,6 +108,20 @@ async def check_clarity(state: DataAgentState, runtime: Runtime[DataAgentContext
     missing_table = _missing_named_table(query, table_names)
 
     if usable_tables and missing_table is None:
+        shared = _shared_columns(usable_tables)
+        if (
+            len(usable_tables) >= 2
+            and len(shared) >= 2
+            and _JOIN_MATCH_RE.search(query)
+            and not any(name in query for name in shared)
+        ):
+            question = _join_key_question(shared)
+            writer({"type": "progress", "step": "确认查询条件", "status": "success"})
+            logger.info(f"关联字段不唯一且用户未指定，反问确认: {query} -> {shared}")
+            return {
+                "clarify_question": question,
+                "direct_answer": question,
+            }
         if _is_ambiguous_join(query, len(table_infos)):
             writer({"type": "progress", "step": "确认查询条件", "status": "success"})
             logger.info(f"连接方式存在歧义，反问确认: {query}")

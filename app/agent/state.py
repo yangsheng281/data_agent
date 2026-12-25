@@ -49,6 +49,7 @@ class DataAgentState(MessagesState, total=False):
     clarify_question: str  # 关键信息缺失时的反问文本；非空即不生成 SQL，直接反问
 
     query: str  # 用户查询
+    previous_sql: str  # 上一轮生成的 SQL（用户说“上面的结果”时作为 CTE 复用）
     keywords: list[str]  # 用户查询的关键字
 
     retrieved_columns: list[ColumnInfo]  # 召回的字段信息
