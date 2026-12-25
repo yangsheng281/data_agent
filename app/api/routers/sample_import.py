@@ -282,7 +282,7 @@ async def extract_sample(
     # 页面挂着样本时，前端会把所有提问都发到这里；如果这句话根本没提样本，
     # 就走普通 Text2SQL，别把“看流水表 10 条”强行改成和样本 JOIN。
     if payload.thread_id and not requirement_needs_sample(
-        requirement, sample_table, tables, has_hints=bool(payload.hints)
+        requirement, sample_table, tables
     ):
         identity = SessionIdentity(
             user_id=current_user.user_id, thread_id=payload.thread_id

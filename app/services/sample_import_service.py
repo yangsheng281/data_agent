@@ -422,12 +422,9 @@ def requirement_needs_sample(
     requirement: str,
     sample_table: SampleTable,
     tables: list[TableInfo],
-    has_hints: bool = False,
 ) -> bool:
     """判断当前需求是否真的要用上传的样本表。"""
     text = requirement or ""
-    if has_hints:
-        return True
     lowered = text.lower()
     for csv_column, db_column in sample_table.column_map:
         for token in (csv_column, db_column):

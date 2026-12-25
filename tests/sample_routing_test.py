@@ -51,12 +51,12 @@ class SampleRoutingTest(unittest.TestCase):
 
         self.assertTrue(needs)
 
-    def test_hints_force_sample_path(self):
+    def test_a69_rows_request_skips_sample(self):
         needs = requirement_needs_sample(
-            "流水样本表输出10条数据", SAMPLE, TABLES, has_hints=True
+            "我想看一下a69表里面的十条数据", SAMPLE, TABLES
         )
 
-        self.assertTrue(needs)
+        self.assertFalse(needs)
 
 
 if __name__ == "__main__":
