@@ -542,6 +542,54 @@ def zero_row_hint(
     )
 
 
+async def diagnose_zero_join(
+    sample_table: SampleTable,
+    sql: str,
+    tables: list[TableInfo],
+    columns: list[ColumnInfo],
+    dw_repository: DWRepository,
+) -> str:
+    """0 行时判断到底是“字段选错”还是“样本值在目标表里不存在”。"""
+    lowered = sql.lower()
+    targets = [table for table in tables if table.name.lower() in lowered]
+    if not targets:
+        return ""
+    sample_columns = [db_column for _, db_column in sample_table.column_map]
+    for target in targets[:2]:
+        target_columns = {
+            column.name.lower(): column.name
+            for column in _table_columns(target.id, columns)
+        }
+        for sample_column in sample_columns:
+            if sample_column.lower() not in target_columns:
+                continue
+            overlap_rows_raw = await dw_repository.execute_sql(
+                f"SELECT COUNT(*) AS overlap FROM `{sample_table.table_name}` s "
+                f"JOIN `{target.name}` t ON s.`{sample_column}` = t.`{sample_column}`"
+            )
+            overlap_rows = int(overlap_rows_raw[0]["overlap"]) if overlap_rows_raw else 0
+            if overlap_rows:
+                continue
+            sample_values = await dw_repository.execute_sql(
+                f"SELECT `{sample_column}` AS v FROM `{sample_table.table_name}` LIMIT 3"
+            )
+            target_values = await dw_repository.execute_sql(
+                f"SELECT `{sample_column}` AS v FROM `{target.name}` LIMIT 3"
+            )
+            sample_side = "、".join(str(row.get("v")) for row in sample_values) or "（空）"
+            target_side = "、".join(str(row.get("v")) for row in target_values) or "（空）"
+            return (
+                f"SQL 已执行，但按「样本.{sample_column} = {target.name}.{sample_column}」"
+                "关联得到 0 行。字段两边都存在，问题在数据：样本里没有任何值能在"
+                f"{target.name} 里找到。\n"
+                f"样本的 {sample_column} 示例：{sample_side}\n"
+                f"{target.name}.{sample_column} 示例：{target_side}\n"
+                "请确认样本是否取自这张表；如果取自别的表，请改用一个能对上的关联字段"
+                "（例如样本的 cell 关联 a69 的 cell）。"
+            )
+    return ""
+
+
 _SQL_FENCE_RE = re.compile(r"```(?:sql)?\s*(.*?)```", re.IGNORECASE | re.DOTALL)
 
 
@@ -648,7 +696,11 @@ async def build_and_run_extract(
     logger.info(f"样本提数执行完成: {sample_table.table_name} rows={len(rows)}")
     clarify = ""
     if not rows and re.search(r"\bjoin\b", sql, re.IGNORECASE):
-        clarify = zero_row_hint(requirement, tables, columns)
+        clarify = await diagnose_zero_join(
+            sample_table, sql, tables, columns, dw_repository
+        )
+        if not clarify:
+            clarify = zero_row_hint(requirement, tables, columns)
     return sql, rows[:10000], clarify
 
 
