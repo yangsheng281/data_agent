@@ -1,0 +1,94 @@
+# ACIP client configuration template (GENERIC).
+#
+# This file is a template, not a working config: every user/project value is
+# empty here and is filled by the acip-skills flow after the template is
+# copied to <project-root>/.acip/config.yaml.
+#
+#   mode     : set by `mode` (remote | local)
+#   user     : filled by `init` from the MCP `auth` result (authoritative
+#              VPN username; never hand-written in remote mode)
+#   git.path : filled by `init` from the detected origin (git full path,
+#              <group>/<repo>, no host and no .git)
+#   git.owner: filled by `init` from the first segment of git.path (the
+#              governance branch's audit owner)
+#   languages: filled by `install` from sandbox_language_ensure (name -> version)
+#   middlewares: optional human override of the on-demand middleware set
+#              (redis/ob/es/qdrant/minio/pulsar/rocketmq); [] = none
+#   run.*    : filled by `run` from the collected artifact + project conda env
+#
+# Never put secrets here. Middleware credentials are injected by the platform
+# as sandbox environment variables at test/run create time; project config
+# files reference them with ${ENV_VAR} placeholders.
+# 2026-12-23: 切 local 模式（本机启动服务）。向量模型用本机 Ollama bge-m3(1024)，
+# 向量库用云端自建 qdrant；ob/redis/es 仍由平台按需签发凭证并注入进程环境变量。
+mode: local
+user: "sheng.yang"
+git:
+  path: "dp_ds/data-agent"
+  owner: "dp_ds"
+  confirm: false
+# 2026-10-29 P3: optional per-language version pins written by `install`
+# after MCP sandbox_language_ensure. Keys are platform language names; an
+# absent/blank pin means "the platform matrix default". init/build/test/run
+# only read it and pass one --lang-pin <name>=<version> per entry; never
+# hand-add a language here (a pin for a language the scan did not detect is
+# reported as LANG_PIN_IGNORED and injected nowhere).
+languages:
+  python: "3.13"
+  nodejs: "22"
+# 可选：按需中间件覆盖（redis/ob/es/qdrant/minio/pulsar/rocketmq）。
+# 缺省由 test/run 技能扫描项目后决定；写 [] 表示项目不申请任何中间件。
+# local 纯本机闭环：不申请任何平台中间件（ob 用本机 Docker MySQL 顶替，
+# redis/es 缺席时由进程内记忆与取值召回兜底降级）。要共享平台数据时改回
+# [ob, redis, es] 并确保 VPN 能直连中间件端口。
+middlewares: []
+run:
+  # local 模式：本机 venv 直接跑启动脚本（remote 下入口仍是 scripts/run_server.py）
+  # interpreter 用语言名 python（schema 允许值），venv 由 scripts/start_local.ps1 前置到 PATH
+  entry: "scripts/run_server.py"
+  # run 沙箱 TTL（秒），上限 86400；到期平台自动回收（容器内临时数据丢失，test scope 与中间件数据保留）
+  ttl: 86400
+  # language name (java/python/nodejs; platform completes the path), or the
+  # project env absolute path (/opt/conda/envs/<env_name>/bin/python) when
+  # environment.yml carries pip/non-language dependencies (the matrix python
+  # has no project pip packages); blank = execute the artifact directly.
+  interpreter: "python"
+  interpreterArgs: []
+  entryArgs: []
+  workdir: ""
+  env:
+    # 元数据库/数仓：本机 Docker MySQL（密码在 .local/local.env，不写这里）
+    OB_SCHEME: "mysql"
+    OB_ENDPOINTS: "127.0.0.1:3306"
+    OB_DATABASE: "nova_db"
+    OB_USERNAME: "kylin"
+    # 业务表独立库：元数据表留在 nova_db，数仓业务表放 nova_dw
+    WAREHOUSE_DATABASE: "nova_dw"
+    # 会话记忆：本机 Docker redis-stack（带 RediSearch，LangGraph checkpointer 需要）
+    REDIS_SCHEME: "redis"
+    REDIS_ENDPOINTS: "127.0.0.1:6379"
+    # local 模式有公网出口：走阿里云 MAAS 的 OpenAI 兼容网关（key 由进程环境变量注入，不落盘）
+    LLM_PROVIDER: "openai"
+    LLM_BASE_URL: "https://ws-tgetvc6gvqx95jm5.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
+    LLM_MODEL_NAME: "deepseek-v4.1-flash-1017"
+    # 向量模型：本机 Ollama 的 OpenAI 兼容端点（bge-m3 输出 1024 维）
+    EMBEDDING_PROVIDER: "openai"
+    EMBEDDING_BASE_URL: "http://127.0.0.1:11434/v1"
+    EMBEDDING_MODEL: "bge-m3"
+    EMBEDDING_DIMENSIONS: "1024"
+    # 云端自建 qdrant（REST，非 gRPC）；QDRANT_COLLECTIONS 留空 → 三个仓储各自建集合（1024 维）
+    QDRANT_ENDPOINTS: "http://47.89.182.4:6333"
+    QDRANT_SCHEME: "http"
+    QDRANT_GRPC: "false"
+    # 查询结果导出目录：显式指向 E 盘（项目根），避免落到 C 盘
+    EXPORT_DIR: "E:/data-agent/exports"
+  # 前后端分离项目（2026-12-04）：独立前端由 run 技能扫描后给出，经用户确认才启用。
+  # static 是 test scope 内的静态产物目录（相对），非空 = 用 nginx 托管；
+  # off = 明确不托管。nginx 配置本体在 .acip/nginx.conf（项目内保留、下次复用）。
+  # 本项目不启 nginx：前端产物 web/dist 由后端在同端口静态托管（见 app/api/app.py
+  # 的 SPAStaticFiles），因此不再需要第二个监听端口与 nginx 包。
+  frontend:
+    static: ""
+    nginx:
+      listen: 80
+      apiPrefixes: []   # 空 = 由扫描推断并写入 .acip/nginx.conf

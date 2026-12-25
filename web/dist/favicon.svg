@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="nova-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#a855f7" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="1.5" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Abstract Outer Orbit (Data Flow) -->
+  <path d="M24 4C12.9543 4 4 12.9543 4 24C4 35.0457 12.9543 44 24 44" stroke="url(#nova-grad)" stroke-width="3" stroke-linecap="round" opacity="0.3" />
+  
+  <!-- Abstract SQL / Connection Nodes -->
+  <circle cx="24" cy="24" r="8" fill="url(#nova-grad)" filter="url(#glow)" />
+  
+  <!-- Dynamic Pulse Lines (Intelligence) -->
+  <path d="M24 8V12" stroke="#6366f1" stroke-width="3" stroke-linecap="round" />
+  <path d="M24 36V40" stroke="#a855f7" stroke-width="3" stroke-linecap="round" />
+  <path d="M40 24H36" stroke="#8b5cf6" stroke-width="3" stroke-linecap="round" />
+  
+  <!-- Central Spark (The "Nova") -->
+  <path d="M24 18L25.5 22.5L30 24L25.5 25.5L24 30L22.5 25.5L18 24L22.5 22.5L24 18Z" fill="white" />
+</svg>

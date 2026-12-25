@@ -1,0 +1,14 @@
+# 前端（vite + react）不参与 bazel 编译，但 diff 内的每个文件都必须归属一个
+# target（平台 changed-files query 要求），否则改动前端会触发构建侧校验失败。
+package(default_visibility = ["//visibility:public"])
+
+exports_files(glob(["**/*"], exclude = [
+    "node_modules/**",
+    "dist/**",
+]))
+
+# 已构建的前端产物（由后端同端口静态托管，见 app/api/app.py 的 SPAStaticFiles）
+filegroup(
+    name = "frontend_dist",
+    srcs = glob(["dist/**"]),
+)

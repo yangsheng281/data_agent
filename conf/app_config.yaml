@@ -1,0 +1,105 @@
+# NovaSQL 运行时配置。
+#
+# 所有连接地址/凭证都通过环境变量占位符 `${oc.env:VAR,default}` 解析，由沙箱按需注入。
+# 本文件不得出现明文地址或密钥（见 acip-skills references/credentials.md §2.1）。
+#
+# 平台按需注入的中间件环境变量（.acip/config.yaml 的 middlewares: ob/redis/es/qdrant）：
+#   ob     -> OB_SCHEME / OB_ENDPOINTS / OB_DATABASE / OB_USERNAME / OB_PASSWORD
+#   redis  -> REDIS_SCHEME / REDIS_ENDPOINTS / REDIS_USERNAME / REDIS_PASSWORD
+#   es     -> ES_SCHEME / ES_ENDPOINTS / ES_API_KEY
+#   qdrant -> QDRANT_ENDPOINTS / QDRANT_API_KEY / QDRANT_COLLECTIONS
+#
+# 模型服务不是平台中间件，需由使用方自行提供（见下方 embedding/llm 段）。
+
+logging:
+  file:
+    enable: true
+    level: INFO
+    # 相对路径基于进程工作目录；只读挂载下 app/core/log.py 会退回临时目录
+    path: ${oc.env:LOG_PATH,logs}
+    rotation: "00:00"
+    retention: "7 days"
+  console:
+    enable: true
+    level: INFO
+
+# 元数据库：平台 ob（MySQL 协议）
+ob:
+  scheme: ${oc.env:OB_SCHEME,mysql}
+  endpoints: ${oc.env:OB_ENDPOINTS,}
+  username: ${oc.env:OB_USERNAME,}
+  password: ${oc.env:OB_PASSWORD,}
+  database: ${oc.env:OB_DATABASE,}
+
+# 数据仓库：沙箱内用同一个 ob 实例模拟原来的 Hive（已移除 pyhive 直连）。
+# 元数据库与数仓在沙箱里通常是同一个 ob 库，表名不做库名前缀时即落在该库。
+warehouse:
+  scheme: ${oc.env:OB_SCHEME,mysql}
+  endpoints: ${oc.env:OB_ENDPOINTS,}
+  username: ${oc.env:OB_USERNAME,}
+  password: ${oc.env:OB_PASSWORD,}
+  # 为空时回退到 OB_DATABASE（沙箱里两者同库）；local 模式可指向独立数仓库，
+  # 避免“列出所有表”把应用自身的元数据表也枚举出来。
+  database: ${oc.env:WAREHOUSE_DATABASE,}
+  # 非空时把不带库名前缀的表名补成 <default_schema>.<table>
+  default_schema: ${oc.env:WAREHOUSE_SCHEMA,}
+
+# 向量库：平台 qdrant
+qdrant:
+  scheme: ${oc.env:QDRANT_SCHEME,http}
+  endpoints: ${oc.env:QDRANT_ENDPOINTS,}
+  api_key: ${oc.env:QDRANT_API_KEY,}
+  # 平台的 qdrant 端点只开 gRPC（HTTP/REST 会直接断开连接），保持默认 true
+  grpc: ${oc.env:QDRANT_GRPC,true}
+  # 平台只授权 scope 集合（QDRANT_COLLECTIONS），三个向量仓储共用它并用 kind 区分
+  collection: ${oc.env:QDRANT_COLLECTIONS,}
+  # 必须与集合实际维度一致；EMBEDDING_DIMENSIONS 同时约束向量化侧
+  embedding_size: ${oc.env:EMBEDDING_DIMENSIONS,1024}
+  # 公网/远端 qdrant 批量写入较慢，默认 5s 的客户端读超时会超时
+  timeout: ${oc.env:QDRANT_TIMEOUT,60}
+
+# 全文检索：平台 es
+es:
+  scheme: ${oc.env:ES_SCHEME,http}
+  endpoints: ${oc.env:ES_ENDPOINTS,}
+  api_key: ${oc.env:ES_API_KEY,}
+  index_name: ${oc.env:ES_INDEX_NAME,data_agent}
+
+# 会话记忆：平台 redis
+redis:
+  scheme: ${oc.env:REDIS_SCHEME,redis}
+  endpoints: ${oc.env:REDIS_ENDPOINTS,}
+  username: ${oc.env:REDIS_USERNAME,}
+  password: ${oc.env:REDIS_PASSWORD,}
+  db: ${oc.env:REDIS_DB,0}
+
+# 向量化模型（使用方自行提供：EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_MODEL）
+# provider=openai 用 OpenAI 兼容网关；provider=local 用本地确定性哈希向量（无外部依赖，PoC 兜底）
+embedding:
+  provider: ${oc.env:EMBEDDING_PROVIDER,openai}
+  api_key: ${oc.env:EMBEDDING_API_KEY,}
+  base_url: ${oc.env:EMBEDDING_BASE_URL,}
+  model: ${oc.env:EMBEDDING_MODEL,text-embedding-v4}
+  dimensions: ${oc.env:EMBEDDING_DIMENSIONS,1024}
+  chunk_size: 10
+  max_retries: 2
+  request_timeout: 30
+  check_embedding_ctx_length: false
+  encoding_format: float
+
+# 生成用大模型（使用方自行提供：LLM_BASE_URL / LLM_API_KEY / LLM_MODEL_NAME）
+# provider=openai 走 OpenAI 兼容网关（内网网关需平台放行 + key）；
+# provider=mock 用沙箱离线兜底模型（不联网，仅用于 PoC/联调，见 app/agent/mock_llm.py）
+llm:
+  provider: ${oc.env:LLM_PROVIDER,openai}
+  model_name: ${oc.env:LLM_MODEL_NAME,qwen-max}
+  api_key: ${oc.env:LLM_API_KEY,}
+  base_url: ${oc.env:LLM_BASE_URL,}
+  # 该网关的 deepseek 默认开启长思考（单次 40-70s，链路 8+ 次调用必然超时）；
+  # 关闭后同样请求约 1s。需要推理能力时置 true。
+  enable_thinking: ${oc.env:LLM_ENABLE_THINKING,false}
+
+# 查询结果导出：CSV 落盘目录。
+# local 模式请指向 E 盘（如 EXPORT_DIR=E:/data-agent/exports），平台沙箱只会用到临时目录兜底。
+export:
+  dir: ${oc.env:EXPORT_DIR,exports}
