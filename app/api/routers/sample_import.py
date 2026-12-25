@@ -43,6 +43,7 @@ from app.services.sample_import_service import (
     load_upload,
     match_columns,
     parse_csv_bytes,
+    requirement_needs_sample,
     save_upload,
 )
 from app.services.conversation_session_service import (
@@ -265,10 +266,6 @@ async def extract_sample(
         warehouse_client_manager.engine, warehouse_client_manager.config
     )
 
-    sample_table = await ensure_sample_table(
-        sample, payload.upload_id, dw_repository
-    )
-
     requirement = payload.requirement
     if payload.thread_id:
         requirement = await _resolve_clarify_choice(
@@ -277,6 +274,39 @@ async def extract_sample(
             current_user.user_id,
             ConversationHistoryMySQLRepository(session),
         )
+
+    sample_table = await ensure_sample_table(
+        sample, payload.upload_id, dw_repository
+    )
+
+    # 页面挂着样本时，前端会把所有提问都发到这里；如果这句话根本没提样本，
+    # 就走普通 Text2SQL，别把“看流水表 10 条”强行改成和样本 JOIN。
+    if payload.thread_id and not requirement_needs_sample(
+        requirement, sample_table, tables, has_hints=bool(payload.hints)
+    ):
+        identity = SessionIdentity(
+            user_id=current_user.user_id, thread_id=payload.thread_id
+        )
+        final_payload: dict | None = None
+        async for chunk in conversation_service.chat(
+            identity, requirement, export_path=payload.export_path
+        ):
+            if chunk.get("type") == "final":
+                final_payload = dict(chunk.get("data") or {})
+        if final_payload is not None:
+            rows = list(final_payload.get("sql_result") or [])
+            return SampleExtractResponse(
+                turn_number=final_payload.get("turn_number"),
+                query=final_payload.get("query") or payload.requirement,
+                sql=final_payload.get("sql") or "",
+                row_count=len(rows),
+                rows=rows,
+                answer=final_payload.get("answer") or "",
+                sample_table="",
+                export_path=final_payload.get("export_path") or None,
+                need_clarification=bool(final_payload.get("need_clarification")),
+            )
+
     if payload.hints:
         mapping_text = "\n".join(
             f"- {hint.csv_column} → {hint.table_name}.{hint.column_name}"

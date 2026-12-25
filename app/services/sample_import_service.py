@@ -398,6 +398,45 @@ def format_table_infos(tables: list[TableInfo], columns: list[ColumnInfo]) -> st
 
 _CLARIFY_RE = re.compile(r"CLARIFY\s*[:：]", re.IGNORECASE)
 
+# 只有明确指向“我上传的那份样本”时才走样本提数；否则回退普通 Text2SQL。
+_SAMPLE_KEYWORDS = ("样本", "上传", "附件", "csv", "CSV", "我给的", "我这份")
+
+
+def _strip_table_mentions(text: str, tables: list[TableInfo]) -> str:
+    """把数仓表名/表描述从需求里抹掉，避免“流水样本表”被误判成在说上传的样本。"""
+    value = text or ""
+    for table in tables:
+        name = str(table.name or "")
+        if name:
+            value = value.replace(name, " ")
+        description = str(table.description or "").strip()
+        if description:
+            value = value.replace(description, " ")
+        head = name.split("_")[0] if "_" in name else ""
+        if len(head) >= 3:
+            value = re.sub(re.escape(head), " ", value, flags=re.IGNORECASE)
+    return value
+
+
+def requirement_needs_sample(
+    requirement: str,
+    sample_table: SampleTable,
+    tables: list[TableInfo],
+    has_hints: bool = False,
+) -> bool:
+    """判断当前需求是否真的要用上传的样本表。"""
+    text = requirement or ""
+    if has_hints:
+        return True
+    lowered = text.lower()
+    for csv_column, db_column in sample_table.column_map:
+        for token in (csv_column, db_column):
+            token = str(token or "").strip()
+            if token and token.lower() in lowered:
+                return True
+    stripped = _strip_table_mentions(text, tables)
+    return any(keyword in stripped for keyword in _SAMPLE_KEYWORDS)
+
 
 def extract_clarify(text: str) -> str:
     """从模型输出里取出反问内容（CLARIFY 协议）。"""
